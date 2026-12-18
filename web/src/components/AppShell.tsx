@@ -2,9 +2,10 @@ import {
   ArrowLeftRight, Sparkles, ChartColumn, LayoutDashboard, Lightbulb, LogOut, Menu, Receipt, Settings,
   Upload, Wallet, type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { loadUser, logout } from "../api/client";
+import { loadUser, logout, saveUser } from "../api/client";
+import type { Participant } from "../api/types";
 import { Logo } from "./Brand";
 import { Dialog } from "./Bits";
 
@@ -45,7 +46,13 @@ function SideLink({ item }: { item: NavItem }) {
 }
 
 export default function AppShell() {
-  const user = loadUser();
+  const [user, setUser] = useState(loadUser);
+  const syncProfile = useCallback((profile: Participant) => {
+    if (!user || profile.phone !== user.phone || profile.name === user.name) return;
+    const updated = { ...user, name: profile.name };
+    saveUser(updated);
+    setUser(updated);
+  }, [user]);
   const navigate = useNavigate();
   const location = useLocation();
   const [more, setMore] = useState(false);
@@ -101,7 +108,7 @@ export default function AppShell() {
 
       <main id="main" className="pb-28 lg:pb-12 lg:pl-[var(--sidebar)]">
         <div className="mx-auto max-w-[1392px] px-4 pt-5 sm:px-6 lg:pt-8 xl:px-9">
-          <Outlet />
+          <Outlet context={syncProfile} />
         </div>
       </main>
 

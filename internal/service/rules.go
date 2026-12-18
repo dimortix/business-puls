@@ -27,7 +27,7 @@ type RuleHit struct {
 
 // EvaluateRules принимает метрики по возрастанию даты (обычно последние 14 дней)
 // и результат детектора разрыва.
-func EvaluateRules(metrics []models.DailyMetric, gapDate *time.Time, gapAmount decimal.Decimal) []RuleHit {
+func EvaluateRules(metrics []models.DailyMetric, gapDate *time.Time, gapAmount, threshold decimal.Decimal) []RuleHit {
 	var hits []RuleHit
 
 	if h := checkAvgCheckDrop(metrics); h != nil {
@@ -42,14 +42,22 @@ func EvaluateRules(metrics []models.DailyMetric, gapDate *time.Time, gapAmount d
 	if gapDate != nil {
 		hits = append(hits, RuleHit{
 			Code: RuleCashGapSoon,
-			Message: fmt.Sprintf(
-				"Если ничего не менять, %s на счету может не хватить около %s на обязательные платежи. "+
-					"Срочно: перенесите необязательные закупки, договоритесь об отсрочке аренды "+
-					"или запустите акцию со скидкой 15%% в дневные часы, чтобы быстро добрать выручку.",
-				FormatDateRU(*gapDate), FormatMoney(gapAmount)),
+			Message: gapExplanation(*gapDate, gapAmount, threshold) +
+				" Проверьте в разделе «Деньги», что изменится при переносе одного из платежей.",
 		})
 	}
 	return hits
+}
+
+// DetectCashGap возвращает расстояние до резерва. Для оплаты счетов
+// фактически не хватает только той части, которая ниже нулевого остатка.
+func gapExplanation(day time.Time, gapAmount, threshold decimal.Decimal) string {
+	balance := threshold.Sub(gapAmount)
+	if balance.IsNegative() {
+		return fmt.Sprintf("По прогнозу %s на платежи не хватит %s.", FormatDateRU(day), FormatMoney(balance.Abs()))
+	}
+	return fmt.Sprintf("По прогнозу %s после платежей останется %s при пороге %s.",
+		FormatDateRU(day), FormatMoney(balance), FormatMoney(threshold))
 }
 
 // Средний чек: среднее за последние 5 торговых дней против предыдущих 5.

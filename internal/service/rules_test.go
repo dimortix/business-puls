@@ -34,7 +34,7 @@ func TestRulesQuietOnStableMetrics(t *testing.T) {
 	for i := 0; i < 14; i++ {
 		metrics = append(metrics, metric(i, 15_000, 40, 420))
 	}
-	hits := EvaluateRules(metrics, nil, decimal.Zero)
+	hits := EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)
 	assert.Empty(t, hits)
 }
 
@@ -46,7 +46,7 @@ func TestAvgCheckDropTriggersAt10Percent(t *testing.T) {
 	for i := 5; i < 10; i++ {
 		metrics = append(metrics, metric(i, 15_000, 40, 430)) // стало 430 (−14%)
 	}
-	hits := EvaluateRules(metrics, nil, decimal.Zero)
+	hits := EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)
 
 	require.Contains(t, codes(hits), RuleAvgCheckDrop)
 	for _, h := range hits {
@@ -65,7 +65,7 @@ func TestAvgCheckSmallDropIgnored(t *testing.T) {
 	for i := 5; i < 10; i++ {
 		metrics = append(metrics, metric(i, 15_000, 40, 475)) // −5% — в пределах шума
 	}
-	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero)), RuleAvgCheckDrop)
+	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)), RuleAvgCheckDrop)
 }
 
 func TestRevenueDeclineThreeDays(t *testing.T) {
@@ -75,7 +75,7 @@ func TestRevenueDeclineThreeDays(t *testing.T) {
 		metric(2, 16_000, 40, 400),
 		metric(3, 14_000, 40, 350),
 	}
-	assert.Contains(t, codes(EvaluateRules(metrics, nil, decimal.Zero)), RuleRevenueDecline)
+	assert.Contains(t, codes(EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)), RuleRevenueDecline)
 }
 
 func TestRevenueDeclineNotStrictIgnored(t *testing.T) {
@@ -85,7 +85,7 @@ func TestRevenueDeclineNotStrictIgnored(t *testing.T) {
 		metric(2, 18_000, 40, 450), // плато — серия прервана
 		metric(3, 14_000, 40, 350),
 	}
-	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero)), RuleRevenueDecline)
+	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)), RuleRevenueDecline)
 }
 
 func TestTrafficDropTriggersAt20Percent(t *testing.T) {
@@ -96,7 +96,7 @@ func TestTrafficDropTriggersAt20Percent(t *testing.T) {
 	for i := 7; i < 14; i++ {
 		metrics = append(metrics, metric(i, 10_000, 35, 300)) // эта неделя: 245 (−30%)
 	}
-	hits := EvaluateRules(metrics, nil, decimal.Zero)
+	hits := EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)
 	require.Contains(t, codes(hits), RuleTrafficDrop)
 }
 
@@ -108,12 +108,12 @@ func TestTrafficSmallDropIgnored(t *testing.T) {
 	for i := 7; i < 14; i++ {
 		metrics = append(metrics, metric(i, 14_000, 46, 300)) // −8% — не повод
 	}
-	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero)), RuleTrafficDrop)
+	assert.NotContains(t, codes(EvaluateRules(metrics, nil, decimal.Zero, decimal.Zero)), RuleTrafficDrop)
 }
 
 func TestCashGapRecommendation(t *testing.T) {
 	gap := day(2026, 7, 25)
-	hits := EvaluateRules(nil, &gap, d(15_000))
+	hits := EvaluateRules(nil, &gap, d(15_000), decimal.Zero)
 
 	require.Len(t, hits, 1)
 	assert.Equal(t, RuleCashGapSoon, hits[0].Code)
@@ -126,4 +126,23 @@ func TestFormatMoney(t *testing.T) {
 	assert.Equal(t, "1 234 568 ₽", FormatMoney(d(1_234_567.6)))
 	assert.Equal(t, "999 ₽", FormatMoney(d(999)))
 	assert.Equal(t, "−5 000 ₽", FormatMoney(d(-5_000)))
+}
+
+func TestCashGapAdviceSeparatesReserveFromPaymentDeficit(t *testing.T) {
+	when := day(2026, 12, 20)
+	cases := []struct {
+		gap      float64
+		expected string
+		excluded string
+	}{
+		{229724.54, "на платежи не хватит 130 725 ₽", "229 725 ₽"},
+		{59724.54, "останется 39 275 ₽ при пороге 99 000 ₽", "не хватит"},
+		{99000, "останется 0 ₽", "не хватит"},
+	}
+	for _, tc := range cases {
+		hits := EvaluateRules(nil, &when, d(tc.gap), d(99000))
+		require.Len(t, hits, 1)
+		assert.Contains(t, hits[0].Message, tc.expected)
+		assert.NotContains(t, hits[0].Message, tc.excluded)
+	}
 }

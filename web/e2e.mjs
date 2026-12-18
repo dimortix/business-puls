@@ -239,11 +239,12 @@ await step("B-расходы: добавить и удалить", async () => {
   await page.type("#ex-amount", "1234");
   await clickText(page, "dialog button.btn-primary", "Добавить");
   await waitText(page, "«E2E тест» добавлен");
-  must((await text(page)).includes("E2E тест"), "расход не появился в списке");
-  await page.click('button[aria-label="Удалить «E2E тест»"]');
+  // Уведомление появляется до завершения повторной загрузки списка.
+  const removeButton = 'button[aria-label="Удалить «E2E тест»"]';
+  await page.waitForSelector(removeButton, { visible: true, timeout: 15000 });
+  await page.click(removeButton);
   await waitText(page, "«E2E тест» удалён");
-  await sleep(600);
-  must(!(await page.$('button[aria-label="Удалить «E2E тест»"]')), "расход не удалился");
+  await page.waitForFunction((selector) => !document.querySelector(selector), { timeout: 15000 }, removeButton);
 });
 
 await step("B-советы", async () => {

@@ -57,8 +57,7 @@ func (n *Notifier) NotifyIfCritical(ctx context.Context, p *models.Participant, 
 	title := "Бизнес.Пульс: бизнесу нужно внимание"
 	body := fmt.Sprintf("Индекс здоровья упал до %d из 100.", res.HealthIndex)
 	if res.CashGapDate != nil {
-		body += fmt.Sprintf(" Возможен кассовый разрыв %s — не хватит около %s.",
-			FormatDateRU(*res.CashGapDate), FormatMoney(res.CashGapAmount))
+		body += " " + gapExplanation(*res.CashGapDate, res.CashGapAmount, res.CashThreshold)
 	}
 	body += " Откройте советы в приложении."
 

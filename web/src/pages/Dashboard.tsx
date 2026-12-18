@@ -1,6 +1,6 @@
 import { ArrowUpRight, CalendarDays, ChevronRight, FlaskConical, Lightbulb, Upload } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 import { api, loadUser } from "../api/client";
 import type { Advice, Analytics, Dashboard as DashboardData, Insights, OperationsPage } from "../api/types";
 import { useApi } from "../api/useApi";
@@ -47,6 +47,11 @@ export default function Dashboard() {
   const user = loadUser();
   const isB = user?.group_type === "B";
   const dash = useApi<DashboardData>("/api/dashboard");
+  const syncProfile = useOutletContext<(profile: DashboardData["participant"]) => void>();
+  const profile = dash.data?.participant;
+  useEffect(() => {
+    if (profile) syncProfile(profile);
+  }, [profile, syncProfile]);
   const insights = useApi<Insights>("/api/insights");
   const advice = useApi<{ items: Advice[] }>(isB ? "/api/advice?status=active" : null);
   const lastDate = dash.data?.last_7_days.at(-1)?.date;

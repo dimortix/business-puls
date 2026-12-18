@@ -49,6 +49,7 @@ type RecalcResult struct {
 	HealthIndex   int             `json:"health_index"`
 	CashGapDate   *time.Time      `json:"-"`
 	CashGapAmount decimal.Decimal `json:"cash_gap_amount"`
+	CashThreshold decimal.Decimal `json:"-"`
 	ModelUsed     string          `json:"model_used"`
 	NewAdvice     []string        `json:"new_advice"` // коды созданных рекомендаций
 }
@@ -145,7 +146,7 @@ func (s *Service) Recalculate(ctx context.Context, pid uuid.UUID) (*RecalcResult
 	}
 
 	// Правила: генерируем советы с дедупликацией за 3 дня.
-	newAdvice, err := s.applyRules(ctx, pid, gapDate, gapAmount)
+	newAdvice, err := s.applyRules(ctx, pid, gapDate, gapAmount, monthly.Mul(dec02))
 	if err != nil {
 		s.log.Warn("не удалось создать рекомендации", "participant", pid, "err", err)
 	}
@@ -164,6 +165,7 @@ func (s *Service) Recalculate(ctx context.Context, pid uuid.UUID) (*RecalcResult
 		HealthIndex:   index,
 		CashGapDate:   gapDate,
 		CashGapAmount: gapAmount,
+		CashThreshold: monthly.Mul(dec02),
 		ModelUsed:     modelUsed,
 		NewAdvice:     newAdvice,
 	}, nil
@@ -197,12 +199,12 @@ func (s *Service) forecastSeries(ctx context.Context, dates []time.Time, values 
 	return yhat, lower, upper, "hw"
 }
 
-func (s *Service) applyRules(ctx context.Context, pid uuid.UUID, gapDate *time.Time, gapAmount decimal.Decimal) ([]string, error) {
+func (s *Service) applyRules(ctx context.Context, pid uuid.UUID, gapDate *time.Time, gapAmount, threshold decimal.Decimal) ([]string, error) {
 	last14, err := s.repo.GetLastMetrics(ctx, pid, 14)
 	if err != nil {
 		return nil, err
 	}
-	hits := EvaluateRules(last14, gapDate, gapAmount)
+	hits := EvaluateRules(last14, gapDate, gapAmount, threshold)
 
 	created := []string{}
 	dedupSince := time.Now().Add(-72 * time.Hour)
@@ -212,6 +214,13 @@ func (s *Service) applyRules(ctx context.Context, pid uuid.UUID, gapDate *time.T
 			return created, err
 		}
 		if exists {
+			// При изменении остатка обновляем цифры в текущем предупреждении
+			// без нового уведомления и без повторного открытия выполненного совета.
+			if h.Code == RuleCashGapSoon {
+				if err := s.repo.UpdateActiveAdvice(ctx, pid, h.Code, h.Message, dedupSince); err != nil {
+					return created, err
+				}
+			}
 			continue
 		}
 		if err := s.repo.InsertRecommendation(ctx, pid, h.Code, h.Message); err != nil {

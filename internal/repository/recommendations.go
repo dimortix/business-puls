@@ -16,6 +16,14 @@ func (r *Repository) InsertRecommendation(ctx context.Context, pid uuid.UUID, ru
 	return err
 }
 
+func (r *Repository) UpdateActiveAdvice(ctx context.Context, pid uuid.UUID, ruleCode, message string, since time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE recommendations SET message = $3
+		WHERE participant_id = $1 AND rule_code = $2 AND created_at > $4
+			AND NOT was_action_taken AND message <> $3`, pid, ruleCode, message, since)
+	return err
+}
+
 // ListRecommendations: status = active | done | all.
 func (r *Repository) ListRecommendations(ctx context.Context, pid uuid.UUID, status string) ([]models.Recommendation, error) {
 	q := `SELECT id, participant_id, created_at, rule_code, message, was_action_taken
