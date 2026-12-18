@@ -72,6 +72,9 @@ export default function Money() {
 
   const range = `${fmtDateLong(input.projection[0].date)} – ${fmtDateLong(input.projection[input.projection.length - 1].date)}`;
   const result = sim ?? base;
+  const moved = input.payments[shiftIdx];
+  const oldDay = moved && base.series.find((p) => p.date === moved.date);
+  const newDay = moved && sim?.series.find((p) => p.date === moved.date);
   const reset = () => { setPct(0); setShiftIdx(-1); setExtraAmount(""); setExtraDate(""); };
 
   return (
@@ -102,6 +105,18 @@ export default function Money() {
       <div className="mt-5 grid gap-5 xl:grid-cols-12">
         <Panel title="Остаток по дням" className="xl:col-span-8">
           <BalanceChart series={base.series} sim={sim?.series} threshold={input.threshold} payments={input.payments} height={340} />
+          {oldDay && newDay && (
+            <div className="mt-4 border-t border-line pt-4 text-base text-ink-2" role="status">
+              Остаток на {fmtDateLong(oldDay.date)} после переноса
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 tabular-nums">
+                <b className="text-[23px] text-ink">{fmtMoney(newDay.balance)}</b>
+                <span>было {fmtMoney(oldDay.balance)}</span>
+              </div>
+              {newDay.balance >= 0 && newDay.balance < input.threshold && (
+                <p className="mt-1 text-[15px]">До порога не хватает {fmtMoney(input.threshold - newDay.balance)}.</p>
+              )}
+            </div>
+          )}
         </Panel>
 
         <Panel id="simulator" title="Что если" subtitle="Меняйте условия и смотрите, как изменится остаток" className="xl:col-span-4">
@@ -148,10 +163,10 @@ export default function Money() {
 
             <div className="rounded-[10px] bg-bg p-4" aria-live="polite">
               <div className="text-base font-semibold" style={{ color: result.gapDate ? "var(--color-crit)" : "var(--color-good)" }}>
-                {result.gapDate ? `Опасный день: ${fmtDateLong(result.gapDate)}` : "Разрыва в эти 30 дней не будет"}
+                {result.gapDate ? `Первый день ниже порога — ${fmtDateLong(result.gapDate)}` : "По прогнозу остаток не опустится ниже порога"}
               </div>
               <div className="mt-2 text-[15px] text-ink-2">
-                Минимум: <b className="text-ink tabular-nums">{fmtMoney(result.min!.balance)}</b>
+                Минимум {fmtDateLong(result.min!.date)}: <b className="text-ink tabular-nums">{fmtMoney(result.min!.balance)}</b>
                 {sim && <> (было {fmtMoney(base.min!.balance)})</>}
               </div>
               <div className="text-[15px] text-ink-2">

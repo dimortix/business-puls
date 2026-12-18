@@ -167,6 +167,11 @@ await step("B-деньги и «что если»", async () => {
   await sleep(300);
   const reset = await page.$eval('[aria-live="polite"]', (e) => e.innerText);
   must(reset === before, "«Сбросить» не вернул исходный расчёт");
+  await page.select("#sim-shift", "0");
+  await waitText(page, "после переноса");
+  await checkOverflow(page);
+  await clickText(page, "button", "Сбросить");
+  await page.waitForFunction(() => !document.body.innerText.includes("после переноса"));
   return after.split("\n")[0];
 });
 

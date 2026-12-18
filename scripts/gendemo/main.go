@@ -1,6 +1,6 @@
 // Генератор демо-данных Бизнес.Пульс.
 //
-// Для защиты используйте transactions.csv вместе с transactions_recent.csv.
+// Для полной истории используйте transactions.csv вместе с transactions_recent.csv.
 // Для сценария резкого спада замените только последнюю неделю на
 // transactions_crisis.csv. Для разовой загрузки всех 90 дней в личный кабинет есть coffee_today.csv.
 package main

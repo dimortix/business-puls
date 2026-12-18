@@ -119,7 +119,10 @@ func (f chatFacts) byRules(q string) string {
 		if f.gap == "" {
 			return "Пока нет прогноза риска. Загрузите выписку и укажите даты платежей в «Расходах»."
 		}
-		return join(f.gap, f.balance, "В разделе «Деньги» проверьте минимальный остаток и смоделируйте перенос крупного платежа.")
+		if containsAny(q, "избеж", "как ", "что делать", "перен") {
+			return join(f.gap, "В разделе «Деньги» перенесите один из платежей в симуляторе и сравните остатки.")
+		}
+		return f.gap
 	case containsAny(q, "чек", "покуп"):
 		if f.sales == "" {
 			return "Для расчёта среднего чека нужны оплаты за последние 30 дней. Обновите выписку."
@@ -146,7 +149,7 @@ func (s *Service) businessContext(ctx context.Context, pid uuid.UUID, business s
 		if fin.FromStatement {
 			label = "Указанный вручную остаток из выписки"
 		}
-		f.balance = fmt.Sprintf("%s на %s составляет %s ₽.", label, FormatDateRU(*fin.BalanceDate), strings.Replace(fin.CurrentBalance.StringFixed(2), ".", ",", 1))
+		f.balance = fmt.Sprintf("%s на %s составляет %s.", label, FormatDateRU(*fin.BalanceDate), moneyWithKopecks(fin.CurrentBalance))
 	} else {
 		f.balance = "Для расчёта остатка загрузите выписку."
 	}
@@ -189,13 +192,24 @@ func (s *Service) businessContext(ctx context.Context, pid uuid.UUID, business s
 		return f, err
 	}
 	if len(preds) > 0 && preds[0].CashGapDate != nil {
-		before := dateOnly(*preds[0].CashGapDate).AddDate(0, 0, -1)
-		due := DuePayments(expenses, before, 1)
-		extra, err := s.repo.FutureOneOffExpenses(ctx, pid, before, 1)
+		lastFact := dateOnly(preds[0].ForecastDate).AddDate(0, 0, -1)
+		extra, err := s.repo.FutureOneOffExpenses(ctx, pid, lastFact, len(preds))
 		if err != nil {
 			return f, err
 		}
-		f.gap += dueSummary(append(due, oneOffsAsPayments(extra)...))
+		payments := append(DuePayments(expenses, lastFact, len(preds)), oneOffsAsPayments(extra)...)
+		riskDate := dateOnly(*preds[0].CashGapDate)
+		income := make([]decimal.Decimal, len(preds))
+		for i, pr := range preds {
+			income[i] = pr.PredictedRevenue
+		}
+		series := balanceProjection(fin.CurrentBalance, income, decimal.Zero, payments, lastFact, len(income))
+		for _, day := range series {
+			if day.Date == riskDate.Format("2006-01-02") {
+				f.gap = riskDaySummary(riskDate, payments, day.Balance, fin.MonthlyExpenses.Mul(dec02))
+				break
+			}
+		}
 	}
 	var lines []string
 	for _, e := range expenses {
@@ -207,17 +221,34 @@ func (s *Service) businessContext(ctx context.Context, pid uuid.UUID, business s
 	return f, nil
 }
 
-func dueSummary(due []Payment) string {
-	if len(due) == 0 {
-		return " На этот день платежи не запланированы."
+func moneyWithKopecks(amount decimal.Decimal) string {
+	parts := strings.Split(amount.Abs().StringFixed(2), ".")
+	whole, _ := decimal.NewFromString(parts[0])
+	sign := ""
+	if amount.Round(2).IsNegative() {
+		sign = "−"
 	}
+	return sign + strings.TrimSuffix(FormatMoney(whole), " ₽") + "," + parts[1] + " ₽"
+}
+
+func riskDaySummary(day time.Time, payments []Payment, balance, threshold decimal.Decimal) string {
 	total := decimal.Zero
 	var parts []string
-	for _, p := range due {
+	for _, p := range payments {
+		if !dateOnly(p.Date).Equal(day) {
+			continue
+		}
 		total = total.Add(p.Amount)
 		parts = append(parts, p.Description+" — "+FormatMoney(p.Amount))
 	}
-	return " Платежи в этот день составят " + FormatMoney(total) + " (" + strings.Join(parts, ", ") + ")."
+	header := FormatDateRU(day) + " платежей нет."
+	if len(parts) != 0 {
+		header = FormatDateRU(day) + " нужно заплатить " + FormatMoney(total) + ".\n" + strings.Join(parts, "\n")
+	}
+	if balance.IsNegative() {
+		return header + "\nПо прогнозу к концу дня не хватит " + FormatMoney(balance.Abs()) + "."
+	}
+	return header + "\nПо прогнозу останется " + FormatMoney(balance) + " при пороге " + FormatMoney(threshold) + "."
 }
 
 func healthStatusRU(status string) string {
