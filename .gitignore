@@ -1,0 +1,44 @@
+# секреты и локальная конфигурация
+.env
+
+# бинарники
+bin/
+*.exe
+
+# фронтенд
+web/node_modules/
+web/dist/
+web/dev-dist/
+
+# сгенерированные демо-данные
+data/*.csv
+data/expenses.sql
+
+# системное
+.DS_Store
+*.log
+
+
+# скриншоты e2e
+web/e2e-shots*/
+
+# Локальные секреты, кэш и резервные копии
+.env.*
+!.env.example
+.repowise/
+*.db
+*.db-*
+backups/
+__pycache__/
+*.pyc
+/gendemo
+/image.png
+/TASKS.md
+!data/coffee_today.csv
+
+# Локальные документы
+/reports/
+*.pptx
+*.ppt
+*.pdf
+/QR_GitHub.png
